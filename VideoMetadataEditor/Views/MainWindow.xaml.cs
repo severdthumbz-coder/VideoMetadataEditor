@@ -333,7 +333,6 @@ public partial class MainWindow : Window
         {
             if (System.IO.Directory.Exists(path))
             {
-                var exts = new[] { ".mp4", ".mkv", ".mov", ".wmv", ".m4v", ".webm" };
                 // Build 182: list the folder off the UI thread (a big tree froze the window),
                 // and skip subfolders you can't open instead of aborting the whole drop.
                 List<string> found;
@@ -347,7 +346,7 @@ public partial class MainWindow : Window
                             AttributesToSkip = 0,                              // same as before: hidden files included
                             MatchType = System.IO.MatchType.Win32,
                         })
-                        .Where(f => exts.Contains(System.IO.Path.GetExtension(f).ToLowerInvariant()))
+                        .Where(VideoMetadataEditor.Services.MediaFormats.IsEditable)
                         .ToList());
                 }
                 catch (Exception ex)

@@ -5739,6 +5739,12 @@
                                                                         <!-- ═══ Recent builds — v1.4.0 Builds 46–90 ═══════════════ -->
 
                                     <TextBlock Style="{StaticResource BaseText}" FontWeight="SemiBold" Margin="0,0,0,2">
+                                        v1.4.0  ·  Build 183 — IMDb rating after artwork lookups; disk space across parallel embeds
+                                    </TextBlock>
+                                    <TextBlock Style="{StaticResource BaseText}" Foreground="{DynamicResource ForegroundMutedBrush}" Margin="8,0,0,12" TextWrapping="Wrap">
+                                        If a Files-panel artwork lookup ran first, a later embed of the same title could get TMDB's rating from the session cache instead of IMDb's. Cached lookups now get the IMDb rating and poster filled in when missing, and every caller gets its own copy. Disk space for temp copies is now set aside across parallel embeds, so several at once can't fill the drive. The seven video-format lists are now one; what's accepted is unchanged. Loading an AVI into the Files panel now says why it isn't added.
+                                    </TextBlock>
+                                    <TextBlock Style="{StaticResource BaseText}" FontWeight="SemiBold" Margin="0,0,0,2">
                                         v1.4.0  ·  Build 182 — Robustness and safety fixes
                                     </TextBlock>
                                     <TextBlock Style="{StaticResource BaseText}" Foreground="{DynamicResource ForegroundMutedBrush}" Margin="8,0,0,12" TextWrapping="Wrap">

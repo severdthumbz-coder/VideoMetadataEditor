@@ -18,17 +18,8 @@ public class LibraryScanService
     // WebM/WMV have limited support (no artwork, fewer fields) but are still scanned.
     // Everything else (.ts, .flv, .vob, .mpeg, .3gp, etc.) either has no tag support
     // or media servers ignore embedded tags entirely in favour of NFO sidecar files.
-    private static readonly HashSet<string> VideoExtensions =
-        new(StringComparer.OrdinalIgnoreCase)
-        {
-            ".mp4",   // MPEG-4 — full tag + artwork support
-            ".mkv",   // Matroska — full tag + artwork (MKVPropEdit for cover.jpg)
-            ".m4v",   // iTunes MPEG-4 — same as MP4
-            ".mov",   // QuickTime — same container as MP4
-            ".wmv",   // Windows Media — limited tags, no artwork
-            ".webm",  // WebM/Matroska — limited tags, no artwork
-            ".avi",   // AVI — basic tags only, Plex/Jellyfin reads them
-        };
+    // Build 183: the list lives in MediaFormats.Library (mp4, mkv, m4v, mov, wmv, webm, avi).
+    private static IReadOnlySet<string> VideoExtensions => MediaFormats.Library;
 
     private readonly MetadataService _meta;
     private readonly LibraryCacheService _cache;

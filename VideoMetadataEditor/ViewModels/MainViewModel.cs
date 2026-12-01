@@ -2345,8 +2345,7 @@ public partial class MainViewModel : INotifyPropertyChanged
         ProgressValue = 0;
         StatusText = "Scanning folder…";
 
-        var extensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            { ".mp4", ".mkv", ".mov", ".wmv", ".m4v", ".webm" };
+        var extensions = Services.MediaFormats.Editable;
 
             Settings.LastFolderPath = folderPath;
         _ = App.ConfigService.SaveAsync();

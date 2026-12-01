@@ -2,6 +2,30 @@
 
 All notable changes to Video Metadata Editor are documented here.
 
+## v1.4.0 Build 183 — IMDb rating after artwork lookups; disk space across parallel embeds; one format list
+
+**An embed could get TMDB's rating instead of IMDb's (since build 181)**
+- Lookups are cached for the session. An artwork-only lookup (Files panel posters) skips the IMDb rating to save OMDb requests.
+- If that ran first, a later embed of the same title got the cached copy, with TMDB's score.
+- The same happened with a poster download that an earlier lookup had skipped.
+- Now, when an embed takes a cached lookup, the IMDb rating and the poster are filled in if they're missing.
+
+**Cached lookups can no longer be changed by the code that uses them**
+- Every caller now gets its own copy of a cached lookup.
+- Before, an embed that set artwork or MPA "NR" also changed the cached copy, which the next lookup of the same title then received.
+
+**Disk space is set aside across parallel embeds**
+- An embed copies the file to a temp file first. Each embed used to check free space only for itself, so up to 6 running at once could all pass and then fill the drive together.
+- Space is now set aside from the check until the copy finishes, so the next embed's check counts it.
+- An embed that doesn't fit falls back to the in-place write, as it did before when a disk was full. The message says how much space other files being written need.
+
+**One list of video formats**
+- Seven hand-copied extension lists are now one: `MediaFormats`. What's accepted where is unchanged:
+  - Files panel, watch folder, drag-drop and recovery: mp4, mkv, mov, wmv, m4v, webm.
+  - Library and Duplicates: those six, plus avi.
+  - Media Health: every container.
+- Loading an AVI from the Library into the Files panel used to do nothing at all. Now the status bar and the log say why: VME can't write tags into AVI, so remux it to MKV or MP4 first.
+
 ## v1.4.0 Build 182 — Robustness and safety fixes from the build 181 audit
 
 **ffprobe and mkvpropedit can no longer hang VME**

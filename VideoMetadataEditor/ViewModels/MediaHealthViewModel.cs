@@ -215,9 +215,7 @@ public class MediaHealthViewModel : ViewModelBase
 
         try
         {
-            var ext = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-                { ".mp4", ".mkv", ".avi", ".mov", ".m4v", ".wmv", ".webm",
-                  ".ts", ".m2ts", ".mts", ".mpg", ".mpeg", ".flv", ".vob", ".asf", ".qt", ".mka" };
+            var ext = Services.MediaFormats.AnyVideo;
 
             var files = Directory.EnumerateFiles(Folder, "*",
                     IncludeSubfolders ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly)

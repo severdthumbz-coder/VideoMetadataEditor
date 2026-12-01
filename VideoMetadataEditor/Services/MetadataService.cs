@@ -30,8 +30,7 @@ public class MetadataService
 
     public static bool IsSupported(string path)
     {
-        var ext = Path.GetExtension(path).TrimStart('.').ToLowerInvariant();
-        return ext is "mp4" or "mkv" or "mov" or "wmv" or "m4v" or "webm";
+        return MediaFormats.IsEditable(path);   // build 183: shared list
     }
 
     public static (bool supportsArtwork, bool supportsFullTags, string? warning) GetFormatCapabilities(VideoFormat format)
@@ -203,22 +202,29 @@ public class MetadataService
         var ext        = Path.GetExtension(filePath);
         var tempPath   = Path.Combine(dir, $".vme_tmp_{Guid.NewGuid():N}{ext}");
         var backupPath = Path.Combine(dir, $".vme_bak_{Guid.NewGuid():N}{ext}");
+        IDisposable? spaceHold = null;   // build 183
 
         try
         {
             progress?.Report($"Writing tags: {Path.GetFileName(filePath)}");
 
             // ── Space check ───────────────────────────────────────────────────
-            long fileSize  = new FileInfo(filePath).Length;
-            long freeSpace = new DriveInfo(Path.GetPathRoot(filePath) ?? filePath).AvailableFreeSpace;
-            if (freeSpace < fileSize + 10 * 1024 * 1024)
-                throw new IOException(
-                    $"Insufficient disk space ({FormatBytes(freeSpace)} free, need {FormatBytes(fileSize)}).");
+            // Build 183: space is set aside until the temp copy is finished, so several
+            // embeds running at once can't all pass this check and then fill the drive.
+            long fileSize = new FileInfo(filePath).Length;
+            var  root     = Path.GetPathRoot(Path.GetFullPath(filePath)) ?? filePath;
+            spaceHold = DiskSpaceReservation.TryReserve(root, fileSize + 10 * 1024 * 1024,
+                () => new DriveInfo(root).AvailableFreeSpace, out var freeSpace, out var heldByOthers);
+            if (spaceHold == null)
+                throw new IOException(heldByOthers > 0
+                    ? $"Insufficient disk space ({FormatBytes(freeSpace)} free, {FormatBytes(heldByOthers)} of it needed by other files being written, need {FormatBytes(fileSize)})."
+                    : $"Insufficient disk space ({FormatBytes(freeSpace)} free, need {FormatBytes(fileSize)}).");
 
             // ── Step 1: Copy original → temp (shared read, no lock on original) ─
             progress?.Report($"Copying to temp: {Path.GetFileName(filePath)}");
             DumpDiag("pre-write (original)", filePath, metadata, null, null, settings);
             await Task.Run(() => SysFile.Copy(filePath, tempPath, overwrite: true), ct);
+            spaceHold.Dispose();   // the copy now really occupies the space; free space shows it
             DumpDiag("temp-before (after copy)", tempPath, metadata, null, null, settings);
 
             // ── Step 2: Write tags to temp using TagLib# ──────────────────────
@@ -309,6 +315,10 @@ public class MetadataService
             attemptErrors.Add(msg);
             progress?.Report($"{msg} — falling back to in-place write");
             TryDeleteFile(tempPath);
+        }
+        finally
+        {
+            spaceHold?.Dispose();
         }
 
         // ── Pass 2: In-place TagLib# write with retries ───────────────────────

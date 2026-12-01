@@ -2088,7 +2088,20 @@ public partial class MainViewModel
     {
         // Silently ignore VME temp/backup files
         if (IsVmeTempPath(path)) return;
-        if (!MetadataService.IsSupported(path)) return;
+        if (!MetadataService.IsSupported(path))
+        {
+            // Build 183: the Library lists AVI files, but VME can't write tags into AVI.
+            // "Load into Files" used to do nothing at all for them — now it says why.
+            if (MediaFormats.IsLibraryFile(path))
+            {
+                var name = Path.GetFileName(path);
+                LogService.Info("Files", $"{name} wasn't added — VME can't write tags into AVI files. " +
+                                         "Remux it to MKV or MP4 to edit its metadata.", null, path);
+                System.Windows.Application.Current?.Dispatcher.InvokeAsync(() =>
+                    StatusText = $"{name} is an AVI file — VME can't write tags into AVI. Remux it to MKV or MP4 first.");
+            }
+            return;
+        }
         if (FilesContainsSamePath(path)) return;
 
         // Offload the TagLib# read to a background thread so the UI thread is not blocked.

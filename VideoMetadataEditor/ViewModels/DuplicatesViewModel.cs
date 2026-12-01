@@ -520,8 +520,7 @@ public class DuplicatesViewModel : ViewModelBase
         try
         {
             // ── Phase 1: collect video files ────────────────────────────────
-            var extensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-                { ".mp4", ".mkv", ".mov", ".wmv", ".m4v", ".webm" };
+            var extensions = Services.MediaFormats.Editable;
 
             var searchOpt = _includeSubfolders ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly;
             var paths = await Task.Run(() =>
@@ -996,8 +995,7 @@ public class DuplicatesViewModel : ViewModelBase
         void AddFolder(string? folder)
         {
             if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder)) return;
-            var ext = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-                { ".mp4", ".mkv", ".avi", ".mov", ".wmv", ".m4v", ".webm" };
+            var ext = Services.MediaFormats.Library;
             foreach (var f in Directory.EnumerateFiles(folder,
                 "*", _includeSubfolders ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly))
             {
@@ -1286,8 +1284,7 @@ public class DuplicatesViewModel : ViewModelBase
             var candidates = new List<VideoFile>();
             if (!string.IsNullOrWhiteSpace(SourceFolder) && Directory.Exists(SourceFolder))
             {
-                var ext = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-                    { ".mp4", ".mkv", ".avi", ".mov", ".wmv", ".m4v", ".webm" };
+                var ext = Services.MediaFormats.Library;
                 foreach (var f in Directory.EnumerateFiles(SourceFolder, "*",
                     _includeSubfolders ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly))
                 {

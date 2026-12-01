@@ -23,9 +23,7 @@ namespace VideoMetadataEditor.Services;
 /// </summary>
 public sealed class WatchFolderService : IDisposable
 {
-    private static readonly HashSet<string> VideoExtensions =
-        new(StringComparer.OrdinalIgnoreCase)
-        { ".mp4", ".mkv", ".mov", ".wmv", ".m4v", ".webm" };
+    private static IReadOnlySet<string> VideoExtensions => MediaFormats.Editable;
 
     private FileSystemWatcher? _watcher;
     private SystemTimer?       _pollTimer;

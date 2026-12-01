@@ -20,9 +20,7 @@ namespace VideoMetadataEditor.Services;
 /// </summary>
 public static class RecoveryService
 {
-    private static readonly HashSet<string> VideoExtensions =
-        new(StringComparer.OrdinalIgnoreCase)
-        { ".mp4", ".mkv", ".mov", ".wmv", ".m4v", ".webm" };
+    private static IReadOnlySet<string> VideoExtensions => MediaFormats.Editable;
 
     /// <summary>
     /// Scans <paramref name="folders"/> for orphan VME files.

@@ -53,7 +53,9 @@ public class ApiService
             _cache.TryRemove(key, out _); // stale — evict lazily
             return null;
         }
-        return entry.Value as T;
+        // Build 183: each caller gets its own copy of cached metadata. Callers edit what
+        // they get (artwork, NR, normalising); before, that edited the cached copy too.
+        return entry.Value is MovieMetadata m ? (T)(object)m.Clone() : entry.Value as T;
     }
 
     private const int MaxCacheEntries = 500;
@@ -69,6 +71,7 @@ public class ApiService
             else
                 foreach (var k in _cache.Keys.Take(50).ToList()) _cache.TryRemove(k, out _);
         }
+        if (value is MovieMetadata m) value = m.Clone();   // build 183: see GetCached
         _cache[key] = new CacheEntry(value, DateTime.UtcNow.Add(CacheTtl));
     }
 
@@ -208,7 +211,27 @@ public class ApiService
 
         var cacheKey = $"tmdb:detail:{tmdbId}";
         var cached   = GetCached<MovieMetadata>(cacheKey);
-        if (cached != null) return (cached, null);
+        if (cached != null)
+        {
+            // Build 183: the cached copy may come from an artwork-only lookup, which skips
+            // the poster download or the IMDb rating. Fill in what this caller asked for —
+            // before, a later embed of the same title got TMDB's score instead of IMDb's.
+            bool changed = false;
+            if (downloadArtwork && cached.ArtworkBytes is not { Length: > 0 } && !string.IsNullOrWhiteSpace(cached.PosterUrl))
+            {
+                try { cached.ArtworkBytes = await _http.GetByteArrayAsync(cached.PosterUrl, ct); changed = true; }
+                catch (OperationCanceledException) { throw; }
+                catch { /* artwork optional */ }
+            }
+            if (imdbRating)
+            {
+                var before = (cached.Rating, cached.RatingVotes);
+                await ApplyImdbRatingAsync(cached, ct);
+                changed |= before != (cached.Rating, cached.RatingVotes);
+            }
+            if (changed) SetCached(cacheKey, cached);
+            return (cached, null);
+        }
 
         var url = $"https://api.themoviedb.org/3/movie/{tmdbId}" +
                   $"?api_key={apiKey}&append_to_response=credits,release_dates&language={MetadataLanguage}";
@@ -362,7 +385,18 @@ public class ApiService
 
         var cacheKey = $"omdb:detail:{imdbId}";
         var cached   = GetCached<MovieMetadata>(cacheKey);
-        if (cached != null) return (cached, null);
+        if (cached != null)
+        {
+            // Build 183: fetch the poster if the cached copy came from a lookup that skipped it.
+            if (downloadArtwork && cached.ArtworkBytes is not { Length: > 0 }
+                && !string.IsNullOrWhiteSpace(cached.PosterUrl) && cached.PosterUrl != "N/A")
+            {
+                try { cached.ArtworkBytes = await _http.GetByteArrayAsync(cached.PosterUrl, ct); SetCached(cacheKey, cached); }
+                catch (OperationCanceledException) { throw; }
+                catch { }
+            }
+            return (cached, null);
+        }
 
         var url = $"https://www.omdbapi.com/?i={imdbId}&apikey={apiKey}&plot=full";
         var (json, error) = await GetWithRetryAsync(url, ct);
