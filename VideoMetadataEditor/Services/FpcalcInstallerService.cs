@@ -42,7 +42,8 @@ public static class FpcalcInstallerService
         NoAssetFound
     }
 
-    public record ReleaseInfo(string Version, string DownloadUrl, long SizeBytes);
+    /// <param name="Sha256">GitHub's SHA-256 for the download, when known (build 184).</param>
+    public record ReleaseInfo(string Version, string DownloadUrl, long SizeBytes, string? Sha256 = null);
 
     // ── Public API ────────────────────────────────────────────────────────────
 
@@ -102,7 +103,7 @@ public static class FpcalcInstallerService
         // Reuse a recent lookup so routine launches don't spend GitHub's API limit.
         var cached = ToolReleaseCache.Get("fpcalc", forceRefresh);
         if (cached != null)
-            return new ReleaseInfo(cached.Version, cached.DownloadUrl, cached.SizeBytes);
+            return new ReleaseInfo(cached.Version, cached.DownloadUrl, cached.SizeBytes, cached.Sha256);
 
         try
         {
@@ -129,8 +130,9 @@ public static class FpcalcInstallerService
                 {
                     var url  = asset.GetProperty("browser_download_url").GetString()!;
                     var size = asset.TryGetProperty("size", out var s) ? s.GetInt64() : 0L;
-                    ToolReleaseCache.Put("fpcalc", version, url, size, version);
-                    return new ReleaseInfo(version, url, size);
+                    var sha = DownloadVerifier.GitHubDigest(asset);   // build 184
+                    ToolReleaseCache.Put("fpcalc", version, url, size, version, sha);
+                    return new ReleaseInfo(version, url, size, sha);
                 }
             }
 
@@ -234,6 +236,11 @@ public static class FpcalcInstallerService
                         $"Downloading… {received / 1048576.0:F1}/{total / 1048576.0:F1} MB"));
                 }
             }
+
+            // Build 184: check the download against GitHub's SHA-256 before using it.
+            var actual = DownloadVerifier.Sha256Hex(memStream.GetBuffer().AsSpan(0, (int)memStream.Length));
+            if (DownloadVerifier.Check(release.Sha256, actual, $"fpcalc {release.Version}") == DownloadVerifier.Outcome.Mismatch)
+                return (false, DownloadVerifier.MismatchMessage($"fpcalc {release.Version}"));
 
             // Extract fpcalc.exe directly from the in-memory zip stream
             progress?.Report((87, "Extracting fpcalc.exe…"));

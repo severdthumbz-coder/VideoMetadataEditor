@@ -19,6 +19,9 @@ namespace VideoMetadataEditor.Services;
 public static class SevenZipInstallerService
 {
     private const string ZrDownloadUrl = "https://www.7-zip.org/a/7zr.exe";
+    // Build 184: 7-Zip publishes 7zr.exe on its official GitHub releases too (7-zip.org's
+    // download page links there). GitHub gives a SHA-256 for it, so that's tried first.
+    private const string GitHubApiUrl = "https://api.github.com/repos/ip7z/7zip/releases/latest";
     private const string UserAgent =
         "VideoMetadataEditor/1.4 (7zr auto-installer; contact@videometadataeditor.app)";
 
@@ -46,8 +49,9 @@ public static class SevenZipInstallerService
 
         try
         {
+            var (downloadUrl, expected, version) = await ResolveDownloadAsync(ct);
             using var resp = await _http.GetAsync(
-                ZrDownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct);
+                downloadUrl, HttpCompletionOption.ResponseHeadersRead, ct);
             resp.EnsureSuccessStatusCode();
 
             var total    = resp.Content.Headers.ContentLength ?? 0L;
@@ -66,6 +70,12 @@ public static class SevenZipInstallerService
                             $"Downloading… {received / 1024.0:F0}/{total / 1024.0:F0} KB"));
                 }
             }
+
+            // Build 184: check against GitHub's SHA-256 before replacing anything.
+            var what   = version == null ? "7zr.exe" : $"7zr.exe {version}";
+            var actual = DownloadVerifier.Sha256Hex(mem.GetBuffer().AsSpan(0, (int)mem.Length));
+            if (DownloadVerifier.Check(expected, actual, what) == DownloadVerifier.Outcome.Mismatch)
+                return (InstallResult.Failed, DownloadVerifier.MismatchMessage(what));
 
             Directory.CreateDirectory(NativeLibraryExtractor.NativeDir);
             var tempDest = NativeZrPath + ".tmp";
@@ -89,6 +99,39 @@ public static class SevenZipInstallerService
         }
         catch (OperationCanceledException) { return (InstallResult.Failed, "Cancelled."); }
         catch (Exception ex)              { return (InstallResult.Failed, ex.Message); }
+    }
+
+    /// <summary>
+    /// 7zr.exe from 7-Zip's latest GitHub release, with GitHub's SHA-256 for it. If GitHub
+    /// can't be reached (or the release has no 7zr.exe), the 7-zip.org link is used as
+    /// before, without a checksum.
+    /// </summary>
+    private static async Task<(string url, string? sha256, string? version)> ResolveDownloadAsync(CancellationToken ct)
+    {
+        try
+        {
+            using var resp = await _http.GetAsync(GitHubApiUrl, ct);
+            if (resp.IsSuccessStatusCode)
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
+                var tag = doc.RootElement.TryGetProperty("tag_name", out var t) ? t.GetString() : null;
+                foreach (var asset in doc.RootElement.GetProperty("assets").EnumerateArray())
+                {
+                    if (!string.Equals(asset.GetProperty("name").GetString(), "7zr.exe", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    var url = asset.GetProperty("browser_download_url").GetString();
+                    if (!string.IsNullOrEmpty(url))
+                        return (url, DownloadVerifier.GitHubDigest(asset), tag);
+                }
+            }
+            LogService.Debug("Tools", $"7zr.exe: not found on 7-Zip's GitHub releases (HTTP {(int)resp.StatusCode}) — using 7-zip.org");
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            LogService.Debug("Tools", $"7zr.exe: GitHub lookup failed ({ex.Message}) — using 7-zip.org");
+        }
+        return (ZrDownloadUrl, null, null);
     }
 
     private static async Task<bool> VerifyAsync(string path)

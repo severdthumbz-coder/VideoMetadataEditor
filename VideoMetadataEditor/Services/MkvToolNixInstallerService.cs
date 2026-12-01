@@ -256,6 +256,14 @@ public static class MkvToolNixInstallerService
                 }
             }
 
+            // Build 184: check the archive against the .sha256 MKVToolNix publishes next to it,
+            // before the old install is removed.
+            progress?.Report((71, "Verifying download…"));
+            var expected = await DownloadVerifier.FetchSha256Async(_http, url + ".sha256", Path.GetFileName(new Uri(url).AbsolutePath), ct);
+            var actual   = await DownloadVerifier.Sha256HexAsync(tempArchive, ct);
+            if (DownloadVerifier.Check(expected, actual, $"MKVToolNix {version}") == DownloadVerifier.Outcome.Mismatch)
+                return (false, false, DownloadVerifier.MismatchMessage($"MKVToolNix {version}"));
+
             // Fresh target folder so stale files from an old version don't linger.
             progress?.Report((72, "Extracting with 7-Zip…"));
             try { if (Directory.Exists(InstallDir)) Directory.Delete(InstallDir, recursive: true); } catch { }

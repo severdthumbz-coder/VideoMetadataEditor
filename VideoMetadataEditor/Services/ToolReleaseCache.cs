@@ -33,7 +33,8 @@ public static class ToolReleaseCache
     }
 
     /// <summary>Stores a fresh lookup result and saves settings in the background.</summary>
-    public static void Put(string key, string version, string downloadUrl, long sizeBytes, string releaseId)
+    public static void Put(string key, string version, string downloadUrl, long sizeBytes, string releaseId,
+                           string? sha256 = null)
     {
         lock (_lock)
         {
@@ -46,6 +47,7 @@ public static class ToolReleaseCache
                 DownloadUrl = downloadUrl,
                 SizeBytes   = sizeBytes,
                 ReleaseId   = releaseId,
+                Sha256      = sha256,
                 FetchedUtc  = DateTime.UtcNow
             };
         }

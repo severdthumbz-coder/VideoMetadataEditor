@@ -23,6 +23,8 @@ public class ToolReleaseCacheEntry
     public long     SizeBytes   { get; set; }
     public string   ReleaseId   { get; set; } = string.Empty;
     public DateTime FetchedUtc  { get; set; }
+    /// <summary>GitHub's SHA-256 for the download (build 184); null in entries saved by older builds.</summary>
+    public string?  Sha256      { get; set; }
 }
 
 // ─── App Settings ────────────────────────────────────────────────────────────

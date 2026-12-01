@@ -46,7 +46,8 @@ public static class FfmpegInstallerService
     /// after install and compare against — for BtbN it's the release publish timestamp
     /// (its build strings aren't semver), for gyan.dev it's the clean release version.
     /// </summary>
-    public record ReleaseInfo(string Version, string DownloadUrl, long SizeBytes, string ReleaseId);
+    /// <param name="Sha256">The publisher's SHA-256 for the download, when known (build 184).</param>
+    public record ReleaseInfo(string Version, string DownloadUrl, long SizeBytes, string ReleaseId, string? Sha256 = null);
 
     private static bool UseGyan =>
         string.Equals(App.ConfigService.Settings.FfmpegSource, "GyanRelease",
@@ -94,7 +95,7 @@ public static class FfmpegInstallerService
         // BtbN is looked up through GitHub's API, so reuse a recent result when allowed.
         var cached = ToolReleaseCache.Get("ffmpeg-btbn", forceRefresh);
         if (cached != null)
-            return new ReleaseInfo(cached.Version, cached.DownloadUrl, cached.SizeBytes, cached.ReleaseId);
+            return new ReleaseInfo(cached.Version, cached.DownloadUrl, cached.SizeBytes, cached.ReleaseId, cached.Sha256);
 
         try
         {
@@ -124,13 +125,16 @@ public static class FfmpegInstallerService
                 var lower = name.ToLowerInvariant();
                 if (lower.Contains("win64")
                     && lower.Contains("gpl")
+                    && !lower.Contains("lgpl")      // build 184: "lgpl" contains "gpl" too
                     && !lower.Contains("shared")
                     && lower.EndsWith(".zip"))
                 {
                     var url  = asset.GetProperty("browser_download_url").GetString()!;
                     var size = asset.TryGetProperty("size", out var s) ? s.GetInt64() : 0L;
-                    ToolReleaseCache.Put("ffmpeg-btbn", version, url, size, releaseId);
-                    return new ReleaseInfo(version, url, size, releaseId);
+                    // Build 184: GitHub's SHA-256 for this file, checked before installing.
+                    var sha = DownloadVerifier.GitHubDigest(asset);
+                    ToolReleaseCache.Put("ffmpeg-btbn", version, url, size, releaseId, sha);
+                    return new ReleaseInfo(version, url, size, releaseId, sha);
                 }
             }
 
@@ -240,6 +244,15 @@ public static class FfmpegInstallerService
                     }
                 }
             }
+
+            // Build 184: check the download against the publisher's SHA-256 before using it.
+            progress?.Report((81, "Verifying download…"));
+            var expected = release.Sha256;
+            if (expected == null && release.DownloadUrl == GyanZipUrl)
+                expected = await DownloadVerifier.FetchSha256Async(_http, GyanZipUrl + ".sha256", null, ct);
+            var actual = DownloadVerifier.Sha256Hex(memStream.GetBuffer().AsSpan(0, (int)memStream.Length));
+            if (DownloadVerifier.Check(expected, actual, $"ffmpeg {release.Version}") == DownloadVerifier.Outcome.Mismatch)
+                return (false, DownloadVerifier.MismatchMessage($"ffmpeg {release.Version}"));
 
             progress?.Report((82, "Extracting ffmpeg.exe…"));
             memStream.Position = 0;

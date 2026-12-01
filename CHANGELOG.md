@@ -2,6 +2,25 @@
 
 All notable changes to Video Metadata Editor are documented here.
 
+## v1.4.0 Build 184 — Downloaded tools are checked before they're installed
+
+**Downloads are checked against the publisher's checksum**
+- VME downloads ffmpeg/ffprobe, MKVToolNix, fpcalc and 7zr.exe and then runs them. Until now it installed whatever arrived.
+- Each download is now checked against the SHA-256 its publisher lists, before anything is replaced:
+  - **ffmpeg (BtbN), fpcalc (Chromaprint), 7zr.exe:** the SHA-256 GitHub gives for each release file.
+  - **ffmpeg (gyan.dev):** the `ffmpeg-release-essentials.zip.sha256` file next to the zip.
+  - **MKVToolNix:** the `.sha256` file next to each `.7z`. It's checked before the old install is removed.
+- **If the checksum doesn't match**, nothing is installed, your current copy is kept, and the message says to try again later. The log shows both checksums.
+- **If the publisher gives no checksum** (an old GitHub upload, or the checksum file can't be fetched), the install goes ahead as before and the log says it wasn't verified.
+- A verified download says so in the log (category Tools).
+
+**7zr.exe now comes from 7-Zip's GitHub releases**
+- 7-zip.org's download page links there, and GitHub gives a checksum. If GitHub can't be reached, the 7-zip.org link is used as before.
+
+**Also**
+- The BtbN ffmpeg picker no longer treats "lgpl" builds as "gpl" ones.
+- "Check all for updates" followed by Download keeps the checksum from the check.
+
 ## v1.4.0 Build 183 — IMDb rating after artwork lookups; disk space across parallel embeds; one format list
 
 **An embed could get TMDB's rating instead of IMDb's (since build 181)**

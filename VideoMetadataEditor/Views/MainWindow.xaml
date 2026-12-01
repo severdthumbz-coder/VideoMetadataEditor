@@ -5739,6 +5739,12 @@
                                                                         <!-- ═══ Recent builds — v1.4.0 Builds 46–90 ═══════════════ -->
 
                                     <TextBlock Style="{StaticResource BaseText}" FontWeight="SemiBold" Margin="0,0,0,2">
+                                        v1.4.0  ·  Build 184 — Downloaded tools are checked before they're installed
+                                    </TextBlock>
+                                    <TextBlock Style="{StaticResource BaseText}" Foreground="{DynamicResource ForegroundMutedBrush}" Margin="8,0,0,12" TextWrapping="Wrap">
+                                        ffmpeg, MKVToolNix, fpcalc and 7zr.exe downloads are now checked against the SHA-256 their publisher lists (GitHub's checksum, or the .sha256 file next to the download) before anything is replaced. A mismatch installs nothing and keeps your current copy. When a publisher gives no checksum, the install goes ahead as before and the log says it wasn't verified. 7zr.exe now comes from 7-Zip's official GitHub releases, falling back to 7-zip.org.
+                                    </TextBlock>
+                                    <TextBlock Style="{StaticResource BaseText}" FontWeight="SemiBold" Margin="0,0,0,2">
                                         v1.4.0  ·  Build 183 — IMDb rating after artwork lookups; disk space across parallel embeds
                                     </TextBlock>
                                     <TextBlock Style="{StaticResource BaseText}" Foreground="{DynamicResource ForegroundMutedBrush}" Margin="8,0,0,12" TextWrapping="Wrap">
