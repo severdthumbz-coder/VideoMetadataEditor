@@ -12,6 +12,7 @@ subt_settings.json
 error.log
 thumbs/
 history.jsonl
+review.json
 logs/
 *.diag.txt
 

@@ -5739,6 +5739,12 @@
                                                                         <!-- ═══ Recent builds — v1.4.0 Builds 46–90 ═══════════════ -->
 
                                     <TextBlock Style="{StaticResource BaseText}" FontWeight="SemiBold" Margin="0,0,0,2">
+                                        v1.4.0  ·  Build 185 — Undo checks the file; review queue survives a restart
+                                    </TextBlock>
+                                    <TextBlock Style="{StaticResource BaseText}" Foreground="{DynamicResource ForegroundMutedBrush}" Margin="8,0,0,12" TextWrapping="Wrap">
+                                        History now records each file's size when VME renames or moves it, and Undo asks before putting back a file whose size has changed since (re-embedded, or a different file with the same name). Files waiting in the review queue are saved and come back after a restart, with the same candidates. The log file is written in the background in batches instead of line by line on the UI thread; errors are still written straight away. BtbN's ffmpeg shows as a dated daily build.
+                                    </TextBlock>
+                                    <TextBlock Style="{StaticResource BaseText}" FontWeight="SemiBold" Margin="0,0,0,2">
                                         v1.4.0  ·  Build 184 — Downloaded tools are checked before they're installed
                                     </TextBlock>
                                     <TextBlock Style="{StaticResource BaseText}" Foreground="{DynamicResource ForegroundMutedBrush}" Margin="8,0,0,12" TextWrapping="Wrap">

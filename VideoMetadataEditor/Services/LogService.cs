@@ -161,10 +161,63 @@ public static class LogService
         {
             Recent.AddLast(entry);
             while (Recent.Count > MemoryCap) Recent.RemoveFirst();
-            WriteToFile(entry);
+            PendingFile.Enqueue(entry);   // under the lock, so the file keeps the log's order
         }
+        ScheduleDrain();
+        // Errors (and crashes) are written straight away, so they reach the file even if
+        // the app is about to close.
+        if (entry.Level >= LogLevel.Error) Flush();
         try { EntryAdded?.Invoke(entry); }
         catch { /* a broken listener must never break the operation that logged */ }
+    }
+
+    // ── Background file writer (build 185) ───────────────────────────────────
+    // Lines used to be written to the file on the thread that logged, under the log's
+    // lock and flushed every line, often on the UI thread. Now they're queued and one
+    // background pass writes whatever has collected, then flushes once.
+
+    private static readonly System.Collections.Concurrent.ConcurrentQueue<LogEntry> PendingFile = new();
+    private static readonly object FileGate = new();
+    private static int _drainScheduled;
+
+    private static void QueueForFile(LogEntry entry)
+    {
+        PendingFile.Enqueue(entry);
+        ScheduleDrain();
+    }
+
+    private static void ScheduleDrain()
+    {
+        if (Interlocked.CompareExchange(ref _drainScheduled, 1, 0) != 0) return;
+        ThreadPool.UnsafeQueueUserWorkItem(_ =>
+        {
+            try { Flush(); }
+            finally
+            {
+                Volatile.Write(ref _drainScheduled, 0);
+                if (!PendingFile.IsEmpty) ScheduleDrain();   // lines that arrived during the write
+            }
+        }, null);
+    }
+
+    /// <summary>Writes every queued line to the log file now (app exit, errors, tests).</summary>
+    public static void Flush()
+    {
+        lock (FileGate) DrainLocked();
+    }
+
+    private static void DrainLocked()
+    {
+        bool wrote = false;
+        while (PendingFile.TryDequeue(out var e)) wrote |= WriteToFile(e);
+        if (!wrote) return;
+        try { _writer?.Flush(); }
+        catch
+        {
+            try { _writer?.Dispose(); } catch { }
+            _writer = null; _writerPath = null;
+            _fileRetryAfterUtc = DateTime.UtcNow.AddSeconds(30);
+        }
     }
 
     /// <summary>Entries already logged (oldest first) — the Log tab loads these at startup.</summary>
@@ -175,9 +228,10 @@ public static class LogService
 
     // ── File ─────────────────────────────────────────────────────────────────
 
-    private static void WriteToFile(LogEntry entry)
+    /// <summary>Call with <see cref="FileGate"/> held. True when the line was written.</summary>
+    private static bool WriteToFile(LogEntry entry)
     {
-        if (DateTime.UtcNow < _fileRetryAfterUtc) return;
+        if (DateTime.UtcNow < _fileRetryAfterUtc) return false;
         try
         {
             var path = CurrentFilePath;
@@ -186,10 +240,11 @@ public static class LogService
                 _writer?.Dispose();
                 System.IO.Directory.CreateDirectory(Directory);
                 _writer = new StreamWriter(new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite),
-                                           new UTF8Encoding(false)) { AutoFlush = true };
+                                           new UTF8Encoding(false));   // flushed after each batch
                 _writerPath = path;
             }
             _writer.WriteLine(entry.ToLine());
+            return true;
         }
         catch
         {
@@ -198,6 +253,7 @@ public static class LogService
             try { _writer?.Dispose(); } catch { }
             _writer = null; _writerPath = null;
             _fileRetryAfterUtc = DateTime.UtcNow.AddSeconds(30);
+            return false;
         }
     }
 
@@ -208,15 +264,9 @@ public static class LogService
     public static int StartSession(string headline, IEnumerable<string>? details = null)
     {
         int removed = PruneOldLogs();
-        lock (Gate)
-        {
-            try
-            {
-                WriteToFile(new LogEntry { Time = DateTime.Now, Level = LogLevel.Info, Category = "App",
-                                           Message = new string('═', 20) + " " + headline + " " + new string('═', 20) });
-            }
-            catch { }
-        }
+        // The session marker goes to the file only, ahead of the headline entry.
+        QueueForFile(new LogEntry { Time = DateTime.Now, Level = LogLevel.Info, Category = "App",
+                                    Message = new string('═', 20) + " " + headline + " " + new string('═', 20) });
         Write(LogLevel.Info, "App", headline, details == null ? null : string.Join(Environment.NewLine, details));
         return removed;
     }
@@ -246,8 +296,9 @@ public static class LogService
     /// <summary>Closes the log file (app exit, tests).</summary>
     public static void Close()
     {
-        lock (Gate)
+        lock (FileGate)
         {
+            DrainLocked();   // build 185: write what's still queued first
             try { _writer?.Dispose(); } catch { }
             _writer = null; _writerPath = null;
             _fileRetryAfterUtc = default;

@@ -185,14 +185,34 @@ public sealed class HistoryWindow : Window
         if (_entries.SelectedItem is not EntryRow row || !row.CanUndo) return;
         var count = row.Remaining;
 
-        var answer = MessageBox.Show(this,
-            $"Put {count} file(s) back where they were before:\n\n“{row.Rec.Summary}”\n\n" +
-            "Subtitles, .nfo and artwork with the same name go back with them. A file that has " +
-            "moved since, or whose old name is now taken, is skipped — nothing is overwritten.",
-            "Undo", MessageBoxButton.YesNo, MessageBoxImage.Question);
-        if (answer != MessageBoxResult.Yes) return;
+        // Build 185: files whose size changed since VME moved or renamed them were either
+        // rewritten since (re-embedded) or are a different file with the same name. Ask.
+        var changed = OperationJournal.ChangedSince(row.Rec);
+        bool includeChanged = true;
+        if (changed.Count > 0)
+        {
+            var names = string.Join("\n", changed.Take(8).Select(c => "• " + System.IO.Path.GetFileName(c.item.To))) +
+                        (changed.Count > 8 ? $"\n…and {changed.Count - 8} more" : string.Empty);
+            var pick = MessageBox.Show(this,
+                $"Put {count} file(s) back where they were before:\n\n“{row.Rec.Summary}”\n\n" +
+                $"{changed.Count} of them have a different size from when VME moved or renamed them:\n\n{names}\n\n" +
+                "That's expected if you've embedded new tags since. It can also mean a different file now has " +
+                "that name.\n\nYes = put these back too\nNo = leave these where they are and put back the rest\nCancel = do nothing",
+                "Undo", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            if (pick == MessageBoxResult.Cancel) return;
+            includeChanged = pick == MessageBoxResult.Yes;
+        }
+        else
+        {
+            var answer = MessageBox.Show(this,
+                $"Put {count} file(s) back where they were before:\n\n“{row.Rec.Summary}”\n\n" +
+                "Subtitles, .nfo and artwork with the same name go back with them. A file that has " +
+                "moved since, or whose old name is now taken, is skipped — nothing is overwritten.",
+                "Undo", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (answer != MessageBoxResult.Yes) return;
+        }
 
-        var outcome = OperationJournal.Undo(row.Rec);
+        var outcome = OperationJournal.Undo(row.Rec, includeChanged);
 
         var put = row.Rec.ReversibleItems.ToList();
         _afterUndo?.Invoke(put);

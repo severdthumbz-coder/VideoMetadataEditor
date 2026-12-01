@@ -116,6 +116,13 @@ public static class FfmpegInstallerService
             var releaseId = root.TryGetProperty("published_at", out var pub)
                 ? (pub.GetString() ?? tagName) : tagName;
 
+            // Build 185: BtbN's rolling release is tagged "latest", which made messages and
+            // the log say "ffmpeg latest". Name it by its date instead.
+            if (string.Equals(tagName, "latest", StringComparison.OrdinalIgnoreCase)
+                && DateTimeOffset.TryParse(releaseId, System.Globalization.CultureInfo.InvariantCulture,
+                       System.Globalization.DateTimeStyles.AssumeUniversal, out var published))
+                version = $"daily build {published.ToLocalTime():yyyy-MM-dd}";
+
             var assets = root.GetProperty("assets");
             // Prefer: win64, gpl, NOT shared, NOT lgpl-only, .zip
             // e.g. ffmpeg-n7.1-latest-win64-gpl-7.1.zip

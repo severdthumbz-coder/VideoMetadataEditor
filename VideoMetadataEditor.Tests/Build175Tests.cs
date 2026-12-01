@@ -91,6 +91,8 @@ public class Build175LogTests : IDisposable
             Assert.Equal("WARN", e.LevelText);
 
             // The writer keeps the file open (shared) — read it the same way.
+            // Build 185: lines are written in the background; flush before reading.
+            LogService.Flush();
             string text;
             using (var fs = new FileStream(LogService.CurrentFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             using (var sr = new StreamReader(fs)) text = sr.ReadToEnd();

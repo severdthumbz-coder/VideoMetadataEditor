@@ -48,15 +48,35 @@ public partial class MainViewModel
     /// <summary>Stops listening (app exit).</summary>
     internal void DetachActivityLog() => LogService.EntryAdded -= OnLogEntryAdded;
 
+    // Build 185: entries from other threads are collected and added to the list in one
+    // UI pass, instead of one dispatcher call per line (thousands during a big batch).
+    private readonly System.Collections.Concurrent.ConcurrentQueue<LogEntry> _logIncoming = new();
+    private int _logDrainScheduled;
+
     private void OnLogEntryAdded(LogEntry e)
     {
         var d = System.Windows.Application.Current?.Dispatcher;
         if (d == null) return;
-        if (d.CheckAccess()) InsertLogEntry(e);
-        else d.InvokeAsync(() => InsertLogEntry(e), System.Windows.Threading.DispatcherPriority.Background);
+        _logIncoming.Enqueue(e);
+        if (Interlocked.CompareExchange(ref _logDrainScheduled, 1, 0) != 0) return;
+        d.InvokeAsync(DrainIncomingLog, System.Windows.Threading.DispatcherPriority.Background);
+    }
+
+    private void DrainIncomingLog()
+    {
+        Volatile.Write(ref _logDrainScheduled, 0);
+        bool any = false;
+        while (_logIncoming.TryDequeue(out var e)) { InsertLogEntryCore(e); any = true; }
+        if (any) RaiseLogCounts();
     }
 
     private void InsertLogEntry(LogEntry e)
+    {
+        InsertLogEntryCore(e);
+        RaiseLogCounts();
+    }
+
+    private void InsertLogEntryCore(LogEntry e)
     {
         // Entries from different threads can arrive slightly out of order — keep them
         // sorted by sequence number (newest first). Almost always index 0.
@@ -80,17 +100,27 @@ public partial class MainViewModel
                    string.Compare(LogCategories[at], e.Category, StringComparison.OrdinalIgnoreCase) < 0) at++;
             LogCategories.Insert(at, e.Category);
         }
-        RaiseLogCounts();
     }
 
     private int _logErrorCount, _logWarningCount;
     public int LogErrorCount   => _logErrorCount;
     public int LogWarningCount => _logWarningCount;
     public int LogTotalCount   => LogEntries.Count;
-    public int LogShownCount   => LogEntries.Count(PassesLogFilter);
+    // Build 185: kept as a running count (it was recounted over every entry on each new
+    // line while a filter was on). -1 = recount on next read, after a filter change.
+    private int _logShownCount = -1;
+    public int LogShownCount
+    {
+        get
+        {
+            if (_logShownCount < 0) _logShownCount = LogEntries.Count(PassesLogFilter);
+            return _logShownCount;
+        }
+    }
 
     private void CountLogLevel(LogEntry e, int delta)
     {
+        if (_logShownCount >= 0 && PassesLogFilter(e)) _logShownCount += delta;
         if (e.Level == LogLevel.Error)   _logErrorCount   += delta;
         if (e.Level == LogLevel.Warning) _logWarningCount += delta;
     }
@@ -178,6 +208,7 @@ public partial class MainViewModel
 
     private void RefreshLogView()
     {
+        _logShownCount = -1;
         LogView.Refresh();
         RaiseProperty(nameof(IsLogFilterActive));
         RaiseProperty(nameof(LogCountSummary));
@@ -203,6 +234,7 @@ public partial class MainViewModel
     {
         LogEntries.Clear();
         _logErrorCount = _logWarningCount = 0;
+        _logShownCount = -1;
         SelectedLogEntry = null;
         RaiseLogCounts();
     }

@@ -41,6 +41,12 @@ public static class OperationJournal
         public string To   { get; set; } = string.Empty;
         /// <summary>Rename, Move, Copy, ExtensionFix, Faststart, Remux…</summary>
         public string Kind { get; set; } = string.Empty;
+        /// <summary>
+        /// Build 185: the file's size right after the change, so Undo can tell when the file
+        /// now at <see cref="To"/> isn't the same (or has been rewritten since). Null in
+        /// entries recorded by older builds — those are undone without this check.
+        /// </summary>
+        public long? Size { get; set; }
     }
 
     public sealed class Record
@@ -128,6 +134,11 @@ public static class OperationJournal
     public static void Note(string kind, string from, string to)
     {
         var item = new Item { Kind = kind, From = from, To = to };
+        if (Record.IsReversibleKind(kind))
+        {
+            try { var fi = new FileInfo(to); if (fi.Exists) item.Size = fi.Length; }
+            catch { /* the check is optional */ }
+        }
 
         // Build 175: every change recorded in History also shows in the activity log,
         // with both full paths.
@@ -234,10 +245,10 @@ public static class OperationJournal
     /// name (subtitles, .nfo, posters) are moved back with it. The original entry is
     /// marked undone and an "Undo" entry is recorded.
     /// </summary>
-    public static UndoOutcome Undo(Record rec)
+    public static UndoOutcome Undo(Record rec, bool includeChanged = true)
     {
         using var op = LogService.Begin("History", $"Undo “{rec.Summary}”");
-        var outcome = UndoCore(rec);
+        var outcome = UndoCore(rec, includeChanged);
         if (outcome.Skipped.Count > 0)
             foreach (var why in outcome.Skipped)
                 LogService.Write(LogLevel.Warning, "History", $"Undo skipped — {why}");
@@ -267,7 +278,33 @@ public static class OperationJournal
         return remaining;
     }
 
-    private static UndoOutcome UndoCore(Record rec)
+    /// <summary>
+    /// Build 185: items still to undo whose file has a different size from when VME
+    /// changed it — re-embedded since, or a different file that now has the same name.
+    /// The History window asks before putting these back.
+    /// </summary>
+    public static List<(Item item, long now)> ChangedSince(Record rec)
+    {
+        var changed = new List<(Item item, long now)>();
+        List<Item> todo;
+        try { todo = RemainingItems(rec, Load()); }
+        catch { todo = rec.ReversibleItems.ToList(); }
+        foreach (var it in todo)
+        {
+            if (it.Size is not long was) continue;
+            try
+            {
+                var fi = new FileInfo(it.To);
+                if (fi.Exists && fi.Length != was) changed.Add((it, fi.Length));
+            }
+            catch { }
+        }
+        return changed;
+    }
+
+    private static string Mb(long bytes) => $"{bytes / 1048576.0:N1} MB";
+
+    private static UndoOutcome UndoCore(Record rec, bool includeChanged = true)
     {
         int restored = 0;
         var skipped = new List<string>();
@@ -280,6 +317,17 @@ public static class OperationJournal
         {
             var name = Path.GetFileName(item.To);
             if (!File.Exists(item.To)) { skipped.Add($"{name}: no longer at {item.To}"); continue; }
+
+            if (!includeChanged && item.Size is long was)
+            {
+                long now = -1;
+                try { now = new FileInfo(item.To).Length; } catch { }
+                if (now >= 0 && now != was)
+                {
+                    skipped.Add($"{name}: has changed since ({Mb(was)} then, {Mb(now)} now) — left where it is");
+                    continue;
+                }
+            }
 
             // Case-only rename: same file to Windows, so "From exists" is expected. Rename it
             // back through a temporary name (a direct case-only move is a no-op on NTFS).

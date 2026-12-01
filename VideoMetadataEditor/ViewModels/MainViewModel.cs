@@ -2506,6 +2506,7 @@ public partial class MainViewModel : INotifyPropertyChanged
                 {
                     if (ct.IsCancellationRequested) return;
                     InsertFileSorted(vf);   // build 170: natural name order, not finish order
+                    TryRestoreReview(vf);   // build 185: back in the review queue if it was waiting
                     processed++;
                     ProgressValue = (int)((double)processed / total * 100);
                     StatusText    = $"Loading {processed} / {total} files…";

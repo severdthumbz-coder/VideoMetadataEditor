@@ -2155,6 +2155,10 @@ public partial class MainViewModel
                     _watchFolderService.AddKnownPath(path);
                     StatusText = $"{Files.Count(f => !f.IsSeparator)} file(s) loaded.";
 
+                    // Build 185: a file that was waiting in the review queue last session
+                    // goes back in the queue (its match was already looked up).
+                    if (TryRestoreReview(vf)) return;
+
                     // Auto-embed if enabled and this file was detected by the watch folder
                     // (Build 178: also when busy — AutoEmbedFileAsync waits for the batch to finish.)
                     if (isNew && Settings.AutoEmbedEnabled)

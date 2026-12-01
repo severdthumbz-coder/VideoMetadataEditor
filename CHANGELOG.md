@@ -2,6 +2,34 @@
 
 All notable changes to Video Metadata Editor are documented here.
 
+## v1.4.0 Build 185 — Undo checks the file; the review queue survives a restart; the log is written in the background
+
+**Undo checks it's putting back the same file**
+- VME now records each file's size when it renames or moves it.
+- When you undo, History checks the file now at that spot. If its size is different, VME asks before putting it back. A different size is expected if you've embedded new tags since, but it can also mean a different file now has that name.
+  - **Yes:** put those back too.
+  - **No:** leave those and put back the rest. The skipped list says "has changed since (12.3 MB then, 12.4 MB now)".
+  - **Cancel:** do nothing.
+- Entries recorded by older builds have no size and are undone as before.
+
+**The review queue survives a restart**
+- Watch-folder files waiting for you to pick a match are saved in `review.json` next to the EXE.
+- When VME starts and the file is loaded into the Files panel again, it goes back in the review queue with the same candidates and choice. The log says "still waiting from last session".
+- It isn't searched again.
+- A file is dropped from the queue when:
+  - it has been identified since (it has a TMDB or IMDb ID),
+  - it no longer exists, or
+  - it has been waiting more than 60 days.
+
+**The log file is written in the background**
+- Log lines used to be written to the file one at a time, on whichever thread logged them (often the UI thread), and flushed each time. Now they're queued and written in batches by a background thread, in the same order.
+- Errors are still written straight away, so a crash's last lines reach the file.
+- The Log tab adds lines from other threads in one pass instead of one call per line.
+- The "Showing X of Y" count is kept as a running count. It used to recount every entry for each new line while a filter was on.
+
+**Also**
+- BtbN's rolling ffmpeg build shows as "ffmpeg daily build 2026-12-01" instead of "ffmpeg latest".
+
 ## v1.4.0 Build 184 — Downloaded tools are checked before they're installed
 
 **Downloads are checked against the publisher's checksum**
