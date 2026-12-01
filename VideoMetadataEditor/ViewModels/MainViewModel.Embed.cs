@@ -2095,8 +2095,13 @@ public partial class MainViewModel
         // For Watch Folder files (isNew=true) this is especially important — FSW can fire
         // for multiple files simultaneously.
         var dispatcher = System.Windows.Application.Current?.Dispatcher;
-        _ = Task.Run(() =>
+        // Build 182: don't queue the same path twice while its read is still waiting.
+        if (!_pendingAdds.TryAdd(path, 0)) return;
+        _ = Task.Run(async () =>
         {
+            // Build 182: at most a few TagLib reads at once. Dropping a folder of thousands
+            // of files used to start thousands of reads together, all on the same disk.
+            await _addGate.WaitAsync().ConfigureAwait(false);
             try
             {
                 var format = MetadataService.DetectFormat(path);
@@ -2144,8 +2149,18 @@ public partial class MainViewModel
                 }, System.Windows.Threading.DispatcherPriority.Background);
             }
             catch { /* skip unreadable file */ }
+            finally
+            {
+                _addGate.Release();
+                _pendingAdds.TryRemove(path, out _);
+            }
         });
     }
+
+    /// <summary>Limits concurrent file reads when adding files (build 182).</summary>
+    private static readonly SemaphoreSlim _addGate = new(4);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _pendingAdds =
+        new(StringComparer.OrdinalIgnoreCase);
 
     // ── Library Tab ───────────────────────────────────────────────────────────
 

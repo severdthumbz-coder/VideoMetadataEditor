@@ -324,7 +324,7 @@ public partial class MainWindow : Window
 
     // ── Drag & Drop ───────────────────────────────────────────────────────────
 
-    private void Window_Drop(object sender, DragEventArgs e)
+    private async void Window_Drop(object sender, DragEventArgs e)
     {
         if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
         var files = (string[])e.Data.GetData(DataFormats.FileDrop);
@@ -334,10 +334,29 @@ public partial class MainWindow : Window
             if (System.IO.Directory.Exists(path))
             {
                 var exts = new[] { ".mp4", ".mkv", ".mov", ".wmv", ".m4v", ".webm" };
-                var found = System.IO.Directory.EnumerateFiles(path, "*.*",
-                    System.IO.SearchOption.AllDirectories)
-                    .Where(f => exts.Contains(System.IO.Path.GetExtension(f).ToLowerInvariant()))
-                    .ToList();
+                // Build 182: list the folder off the UI thread (a big tree froze the window),
+                // and skip subfolders you can't open instead of aborting the whole drop.
+                List<string> found;
+                try
+                {
+                    var root = path;
+                    found = await System.Threading.Tasks.Task.Run(() =>
+                        System.IO.Directory.EnumerateFiles(root, "*.*", new System.IO.EnumerationOptions
+                            {
+                            RecurseSubdirectories = true, IgnoreInaccessible = true,
+                            AttributesToSkip = 0,                              // same as before: hidden files included
+                            MatchType = System.IO.MatchType.Win32,
+                        })
+                        .Where(f => exts.Contains(System.IO.Path.GetExtension(f).ToLowerInvariant()))
+                        .ToList());
+                }
+                catch (Exception ex)
+                {
+                    VideoMetadataEditor.Services.LogService.Warn("Files",
+                        $"Couldn't read the dropped folder {System.IO.Path.GetFileName(path.TrimEnd('\\', '/'))}: {ex.Message}",
+                        null, path);
+                    continue;
+                }
                 foreach (var f in found) { VM.TryAddFile(f); added++; }
 
                 // Banner for drag-dropped folders

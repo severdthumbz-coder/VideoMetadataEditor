@@ -261,6 +261,9 @@ public static class MediaProbeService
         return ParseFfmpegInfo(stderr);
     }
 
+    /// <summary>How long one ffprobe / ffmpeg header read may take (build 182).</summary>
+    internal static TimeSpan ProbeTimeout { get; set; } = TimeSpan.FromSeconds(90);
+
     private static async Task<(int code, string stdout, string stderr)> RunAsync(
         string exe, string args, CancellationToken ct)
     {
@@ -277,11 +280,19 @@ public static class MediaProbeService
             proc.Start();
             var outTask = proc.StandardOutput.ReadToEndAsync();
             var errTask = proc.StandardError.ReadToEndAsync();
-            try { await proc.WaitForExitAsync(ct); }
+            // Build 182: a time limit. A damaged file or an unresponsive network share could
+            // make ffprobe hang, which stalled the library track pass for good.
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            limit.CancelAfter(ProbeTimeout);
+            try { await proc.WaitForExitAsync(limit.Token); }
             catch (OperationCanceledException)
             {
                 try { proc.Kill(entireProcessTree: true); } catch { }
-                throw;
+                if (ct.IsCancellationRequested) throw;          // you cancelled
+                LogService.Warn("Probe",
+                    $"{Path.GetFileName(exe)} didn't finish within {ProbeTimeout.TotalSeconds:0}s — stopped it and moved on",
+                    args);
+                return (-1, string.Empty, "timeout");          // treated like any unreadable file
             }
             return (proc.ExitCode, await outTask, await errTask);
         }

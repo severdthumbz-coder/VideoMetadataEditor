@@ -337,23 +337,10 @@ public class OpenSubtitlesService
             var bytes = await resp2.Content.ReadAsByteArrayAsync(ct);
 
             // Build filename: VideoBase.{lang}.{forced.}{hi.}{ext}
-            var suffix = new System.Text.StringBuilder();
-            if (!string.IsNullOrWhiteSpace(languageCode)) suffix.Append($".{languageCode}");
-            if (isForced)           suffix.Append(".forced");
-            if (isHearingImpaired)  suffix.Append(".hi");
-            suffix.Append($".{format.TrimStart('.')}");
-
-            var fileName  = videoBaseFileName + suffix;
-            var savedPath = Path.Combine(destinationFolder, fileName);
-
-            // Avoid overwriting — add suffix if collision
-            int i = 1;
-            while (File.Exists(savedPath))
-            {
-                savedPath = Path.Combine(destinationFolder,
-                    videoBaseFileName + suffix.ToString().Replace($".{format}", $"_{i}.{format}"));
-                i++;
-            }
+            // Build 182: language and extension come from the API, so they're checked first
+            // and the final path must stay inside the video's folder.
+            var savedPath = ResolveSubtitlePath(destinationFolder, videoBaseFileName,
+                                                languageCode, format, isForced, isHearingImpaired);
 
             await File.WriteAllBytesAsync(savedPath, bytes, ct);
 
@@ -382,4 +369,49 @@ public class OpenSubtitlesService
 
     private static string LangName(string code) =>
         LangNames.TryGetValue(code, out var n) ? n : code.ToUpperInvariant();
+
+    // ── Subtitle file naming (build 182) ─────────────────────────────────────
+
+    private static readonly System.Text.RegularExpressions.Regex LanguageRx =
+        new(@"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,4})?$", System.Text.RegularExpressions.RegexOptions.Compiled);
+    private static readonly System.Text.RegularExpressions.Regex ExtensionRx =
+        new(@"^[A-Za-z0-9]{1,5}$", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>
+    /// "Movie.en.forced.hi.srt"-style name. A language code that isn't a plain code
+    /// ("en", "pt-BR", "zh-CN") is left out, and an odd extension becomes "srt".
+    /// </summary>
+    internal static string BuildSubtitleFileName(string videoBaseFileName, string? languageCode,
+        string? format, bool isForced, bool isHearingImpaired, int copy = 0)
+    {
+        var sb = new StringBuilder(videoBaseFileName);
+        var lang = languageCode?.Trim();
+        if (!string.IsNullOrEmpty(lang) && LanguageRx.IsMatch(lang)) sb.Append('.').Append(lang);
+        if (isForced)          sb.Append(".forced");
+        if (isHearingImpaired) sb.Append(".hi");
+        if (copy > 0)          sb.Append('_').Append(copy);
+        var ext = (format ?? string.Empty).Trim().TrimStart('.');
+        sb.Append('.').Append(ExtensionRx.IsMatch(ext) ? ext : "srt");
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Full path for a downloaded subtitle: inside <paramref name="destinationFolder"/>, never
+    /// overwriting an existing file (adds _1, _2 … before the extension).
+    /// </summary>
+    internal static string ResolveSubtitlePath(string destinationFolder, string videoBaseFileName,
+        string? languageCode, string? format, bool isForced, bool isHearingImpaired)
+    {
+        var root = Path.GetFullPath(destinationFolder);
+        var rootWithSep = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
+        for (int copy = 0; copy < 1000; copy++)
+        {
+            var name = BuildSubtitleFileName(videoBaseFileName, languageCode, format, isForced, isHearingImpaired, copy);
+            var full = Path.GetFullPath(Path.Combine(root, name));
+            if (!full.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("The subtitle's file name would put it outside the video's folder.");
+            if (!File.Exists(full)) return full;
+        }
+        throw new IOException("Too many subtitle files with this name already exist in the folder.");
+    }
 }

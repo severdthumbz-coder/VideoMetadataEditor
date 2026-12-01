@@ -5739,6 +5739,12 @@
                                                                         <!-- ═══ Recent builds — v1.4.0 Builds 46–90 ═══════════════ -->
 
                                     <TextBlock Style="{StaticResource BaseText}" FontWeight="SemiBold" Margin="0,0,0,2">
+                                        v1.4.0  ·  Build 182 — Robustness and safety fixes
+                                    </TextBlock>
+                                    <TextBlock Style="{StaticResource BaseText}" Foreground="{DynamicResource ForegroundMutedBrush}" Margin="8,0,0,12" TextWrapping="Wrap">
+                                        ffprobe track reads stop after 90 seconds and mkvpropedit after 5 minutes, so a damaged file or an unresponsive network drive can no longer stall the library scan or an embed. A dropped folder is listed in the background, and files are read at most 4 at a time when adding them, so dropping a big folder no longer freezes the window. Downloaded subtitles' language code and extension are checked and the file always stays in the video's folder. Also fixed: picking a numbered subtitle name could loop forever.
+                                    </TextBlock>
+                                    <TextBlock Style="{StaticResource BaseText}" FontWeight="SemiBold" Margin="0,0,0,2">
                                         v1.4.0  ·  Build 181 — Auto-embedded files show what was written; real IMDb ratings
                                     </TextBlock>
                                     <TextBlock Style="{StaticResource BaseText}" Foreground="{DynamicResource ForegroundMutedBrush}" Margin="8,0,0,12" TextWrapping="Wrap">

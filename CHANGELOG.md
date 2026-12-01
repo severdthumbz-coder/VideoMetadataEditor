@@ -2,6 +2,26 @@
 
 All notable changes to Video Metadata Editor are documented here.
 
+## v1.4.0 Build 182 — Robustness and safety fixes from the build 181 audit
+
+**ffprobe and mkvpropedit can no longer hang VME**
+- Track reads (ffprobe) now stop after 90 seconds and the file is treated as unreadable. The log says so, and the library scan moves on.
+- mkvpropedit now stops after 5 minutes and the write is reported as failed, so the usual checks and rollback take over.
+- Before, a damaged file or an unresponsive network drive could stall the track pass or an embed indefinitely.
+- Cancelling still works exactly as before.
+
+**Dropping a big folder no longer freezes the window**
+- The dropped folder is now listed in the background, and subfolders you can't open are skipped instead of aborting the drop.
+- Adding files (drop, Add Files, Library → Load into Files, watch folder) now reads at most 4 files at a time. Before, every file started its own read at once.
+- A file that's already waiting to be read isn't queued a second time.
+
+**Downloaded subtitles stay in the video's folder**
+- The language code and file extension come from OpenSubtitles, so they're now checked before they become part of the file name.
+- An unexpected language code is left out of the name, and an unexpected extension becomes .srt.
+- The final path must sit inside the video's folder.
+- Normal names are unchanged: Movie.en.srt, Movie.pt-BR.forced.srt.
+- Also fixed: if a subtitle with the same name already existed and the format arrived as ".srt", choosing a numbered name (_1, _2…) looped forever.
+
 ## v1.4.0 Build 181 — Auto-embedded files show what was written; real IMDb ratings
 
 **After an auto-embed, Raw Data showed blanks**

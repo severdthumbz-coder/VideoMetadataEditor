@@ -226,6 +226,9 @@ public static class MkvPropEditService
         return sb.ToString();
     }
 
+    /// <summary>How long one mkvpropedit run may take (build 182).</summary>
+    internal static TimeSpan RunTimeout { get; set; } = TimeSpan.FromMinutes(5);
+
     private static async Task<(int exitCode, string stdout, string stderr)> RunAsync(
         string exe, string args, CancellationToken ct)
     {
@@ -243,7 +246,17 @@ public static class MkvPropEditService
         var stdoutTask = proc.StandardOutput.ReadToEndAsync(ct);
         var stderrTask = proc.StandardError.ReadToEndAsync(ct);
 
-        await proc.WaitForExitAsync(ct);
+        // Build 182: a time limit, so a hung mkvpropedit can't hold an embed (and its batch
+        // slot) forever. A timeout comes back as a failed write; the usual checks take over.
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(RunTimeout);
+        try { await proc.WaitForExitAsync(limit.Token); }
+        catch (OperationCanceledException)
+        {
+            try { proc.Kill(entireProcessTree: true); } catch { }
+            if (ct.IsCancellationRequested) throw;
+            return (-1, string.Empty, $"mkvpropedit didn't finish within {RunTimeout.TotalMinutes:0} minutes and was stopped");
+        }
         var stdout = await stdoutTask;
         var stderr = await stderrTask;
 
