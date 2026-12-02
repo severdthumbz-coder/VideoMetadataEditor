@@ -53,6 +53,7 @@
     <Compile Include="../VideoMetadataEditor/Services/DiskSpaceReservation.cs"/>
     <Compile Include="../VideoMetadataEditor/Services/DownloadVerifier.cs"/>
     <Compile Include="../VideoMetadataEditor/Services/ReviewQueueStore.cs"/>
+    <Compile Include="../VideoMetadataEditor/Services/SearchFallback.cs"/>
     <Compile Include="../VideoMetadataEditor/Services/MkvPropEditService.cs"/>
     <Compile Include="../VideoMetadataEditor/Services/WriteResult.cs"/>
     <Compile Include="../VideoMetadataEditor/Services/FileLockService.cs"/>

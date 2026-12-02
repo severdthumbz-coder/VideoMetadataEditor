@@ -2,6 +2,20 @@
 
 All notable changes to Video Metadata Editor are documented here.
 
+## v1.4.0 Build 186 — Movie searches that find nothing on TMDB try again
+
+**"The 'Burbs (1989)" found the wrong film**
+- The search "The 'Burbs 1989" got no results from TMDB, so the only movie results were OMDb's, and the first was a different title (tt20451068).
+- The right film (TMDB 11974, tt0096734) could only be found by its ID.
+- A leading apostrophe plus the year in the search text is what trips TMDB up.
+
+**When a TMDB movie search finds nothing, VME now tries, in order:**
+1. The same text without apostrophes ("The Burbs 1989").
+2. The title with the year as a filter instead of in the text ("The 'Burbs", 1989), then without apostrophes.
+3. The title without the year.
+
+The first one that finds anything is used, and the log says which ("TMDB found nothing for … — found 1 with …"). Searches that already find something are unchanged. This applies to manual searches, auto-embed and the review queue.
+
 ## v1.4.0 Build 185 — Undo checks the file; the review queue survives a restart; the log is written in the background
 
 **Undo checks it's putting back the same file**

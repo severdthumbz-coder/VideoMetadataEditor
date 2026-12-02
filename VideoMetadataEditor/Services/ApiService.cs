@@ -157,6 +157,29 @@ public class ApiService
     public async Task<(List<SearchResult> results, string? error)> SearchTmdbAsync(
         string query, string apiKey, string? year = null, CancellationToken ct = default)
     {
+        var (results, error) = await SearchTmdbOnceAsync(query, apiKey, year, ct);
+        if (results.Count > 0 || error != null) return (results, error);
+
+        // Build 186: nothing found — try the other ways of asking before giving up
+        // (apostrophes removed, year moved to the filter, no year). Without this,
+        // "The 'Burbs 1989" found nothing on TMDB and OMDb's first result won.
+        foreach (var (altQuery, altYear) in SearchFallback.Alternatives(query, year))
+        {
+            var (alt, altErr) = await SearchTmdbOnceAsync(altQuery, apiKey, altYear, ct);
+            if (altErr != null) break;
+            if (alt.Count == 0) continue;
+            LogService.Info("Search",
+                $"TMDB found nothing for “{query}”{(string.IsNullOrWhiteSpace(year) ? "" : $" ({year})")} — " +
+                $"found {alt.Count} with “{altQuery}”{(altYear == null ? " (any year)" : $" ({altYear})")}");
+            SetCached($"tmdb:search:{query.ToLowerInvariant()}:{year ?? ""}", alt);
+            return (alt, null);
+        }
+        return (results, null);
+    }
+
+    private async Task<(List<SearchResult> results, string? error)> SearchTmdbOnceAsync(
+        string query, string apiKey, string? year, CancellationToken ct)
+    {
         if (string.IsNullOrWhiteSpace(apiKey))
             return ([], "TMDB API key is not set. Add it in the SETTINGS tab.");
 
