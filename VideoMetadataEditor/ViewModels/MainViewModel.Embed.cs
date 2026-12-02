@@ -2165,7 +2165,11 @@ public partial class MainViewModel
                         _ = AutoEmbedFileAsync(vf);
                 }, System.Windows.Threading.DispatcherPriority.Background);
             }
-            catch { /* skip unreadable file */ }
+            catch (Exception ex)
+            {
+                // Skipped as before; build 187: the log says which file and why.
+                LogService.Warn("Files", $"{Path.GetFileName(path)} couldn't be read and wasn't added: {ex.Message}", null, path);
+            }
             finally
             {
                 _addGate.Release();

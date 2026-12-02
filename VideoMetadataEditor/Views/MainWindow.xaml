@@ -5739,6 +5739,12 @@
                                                                         <!-- ═══ Recent builds — v1.4.0 Builds 46–90 ═══════════════ -->
 
                                     <TextBlock Style="{StaticResource BaseText}" FontWeight="SemiBold" Margin="0,0,0,2">
+                                        v1.4.0  ·  Build 187 — Cancel review-queue embeds; silent copy failures logged
+                                    </TextBlock>
+                                    <TextBlock Style="{StaticResource BaseText}" Foreground="{DynamicResource ForegroundMutedBrush}" Margin="8,0,0,12" TextWrapping="Wrap">
+                                        The review window's embed button becomes "Cancel embed" while it runs; a cancelled file is left unchanged and stays in the queue. An incomplete copy that can't be removed, a subtitle that didn't move with its video, and a file that couldn't be read when added are now named in the log instead of failing silently. Files on network shares now get the same safe temp-copy write as local drives.
+                                    </TextBlock>
+                                    <TextBlock Style="{StaticResource BaseText}" FontWeight="SemiBold" Margin="0,0,0,2">
                                         v1.4.0  ·  Build 186 — Movie searches that find nothing on TMDB try again
                                     </TextBlock>
                                     <TextBlock Style="{StaticResource BaseText}" Foreground="{DynamicResource ForegroundMutedBrush}" Margin="8,0,0,12" TextWrapping="Wrap">

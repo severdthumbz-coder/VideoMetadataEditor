@@ -159,7 +159,7 @@ public partial class MainViewModel
         Views.ReviewQueueWindow.Open(this));
 
     /// <summary>Embeds <paramref name="choice"/> into the item's file and removes it from the queue.</summary>
-    internal async Task<bool> ApproveReviewAsync(ReviewItem item, SearchResult choice)
+    internal async Task<bool> ApproveReviewAsync(ReviewItem item, SearchResult choice, CancellationToken ct = default)
     {
         if (item.IsBusy) return false;
         if (!File.Exists(item.File.FilePath))
@@ -178,12 +178,12 @@ public partial class MainViewModel
             string? err;
             if (item.IsEpisode && item.Season.HasValue && item.Episode.HasValue)
             {
-                (meta, err) = await _apiService.GetTvEpisodeAsync(choice.TmdbId, item.Season.Value, item.Episode.Value, TmdbKey);
+                (meta, err) = await _apiService.GetTvEpisodeAsync(choice.TmdbId, item.Season.Value, item.Episode.Value, TmdbKey, ct);
                 if (meta != null) { meta.IsEpisode = true; meta.TmdbSeriesId = choice.TmdbId; }
             }
             else
             {
-                (meta, err) = await _apiService.GetTmdbDetailsAsync(choice.TmdbId, TmdbKey);
+                (meta, err) = await _apiService.GetTmdbDetailsAsync(choice.TmdbId, TmdbKey, ct);
                 if (meta != null && string.IsNullOrWhiteSpace(meta.MpaRating)) meta.MpaRating = "NR";
             }
 
@@ -194,7 +194,8 @@ public partial class MainViewModel
                 return false;
             }
 
-            await EmbedTvEpisodeAsync(item.File, meta, CancellationToken.None);
+            ct.ThrowIfCancellationRequested();
+            await EmbedTvEpisodeAsync(item.File, meta, ct);   // build 187: cancellable
             if (item.File.WriteStatus == WriteStatus.Failed)
             {
                 op.Fail("the write failed — see the lines above");
@@ -207,6 +208,14 @@ public partial class MainViewModel
             op.Outcome = $"embedded as \"{meta.Title}\"";
             StatusText = $"✓ Embedded {item.File.FileName} as \"{meta.Title}\" — {ReviewQueue.Count} left to review.";
             return true;
+        }
+        catch (OperationCanceledException)
+        {
+            // Build 187: cancelled from the review window. The write goes through a temp
+            // copy, so the file is untouched; it stays in the queue.
+            op.Fail("cancelled — the file is unchanged and still in the review queue");
+            StatusText = $"Cancelled — {item.FileName} is still in the review queue.";
+            return false;
         }
         catch (Exception ex)
         {

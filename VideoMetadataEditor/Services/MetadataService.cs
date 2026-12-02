@@ -213,8 +213,12 @@ public class MetadataService
             // embeds running at once can't all pass this check and then fill the drive.
             long fileSize = new FileInfo(filePath).Length;
             var  root     = Path.GetPathRoot(Path.GetFullPath(filePath)) ?? filePath;
+            // Build 187: free space also works for files on a network share. When it can't be
+            // told at all, the copy goes ahead; if the share really is full the copy fails
+            // and the in-place write takes over, as before.
             spaceHold = DiskSpaceReservation.TryReserve(root, fileSize + 10 * 1024 * 1024,
-                () => new DriveInfo(root).AvailableFreeSpace, out var freeSpace, out var heldByOthers);
+                () => DiskSpaceReservation.FreeBytes(filePath) ?? long.MaxValue / 2,
+                out var freeSpace, out var heldByOthers);
             if (spaceHold == null)
                 throw new IOException(heldByOthers > 0
                     ? $"Insufficient disk space ({FormatBytes(freeSpace)} free, {FormatBytes(heldByOthers)} of it needed by other files being written, need {FormatBytes(fileSize)})."
@@ -298,7 +302,11 @@ public class MetadataService
             await Task.Run(() =>
             {
                 try { if (SysFile.Exists(backupPath)) SysFile.Delete(backupPath); }
-                catch { /* non-fatal — recovery system will clean this up */ }
+                catch (Exception ex)
+                {
+                    // Non-fatal — recovery cleans it up at next start. Logged since build 187.
+                    LogService.Debug("Embed", $"Backup copy left for recovery to clean up: {ex.Message}", null, backupPath);
+                }
             });
 
             progress?.Report($"Done: {Path.GetFileName(filePath)}");
@@ -622,7 +630,11 @@ public class MetadataService
                     }
                 }
             }
-            catch { /* verification is best-effort — don't fail on a verify read error */ }
+            catch (Exception ex)
+            {
+                // Best-effort — a verify read error doesn't fail the write. Logged since build 187.
+                LogService.Debug("Embed", $"Couldn't read the file back to check the tags: {ex.Message}", null, filePath);
+            }
 
             return (true, null);
         }

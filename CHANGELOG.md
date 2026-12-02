@@ -2,6 +2,25 @@
 
 All notable changes to Video Metadata Editor are documented here.
 
+## v1.4.0 Build 187 — Cancel review-queue embeds; silent failures in copy/move/write now logged; network shares
+
+**Review queue: an embed can be cancelled**
+- While a match is being embedded, the review window's button reads "✕ Cancel embed". Clicking it stops the lookup or the write.
+- The write goes through a temp copy, so a cancelled file is left unchanged and stays in the queue. The log and status bar say so.
+- Before, an approval couldn't be stopped once started.
+
+**Failures that used to leave no trace are now logged**
+- **Incomplete copies:** a copy or move that failed its size check, was cancelled or broke part-way is removed. If it can't be removed, the log now gives the file to delete. Before, a half-copied file could be left at the destination silently.
+- **Subtitles:** a subtitle that couldn't be moved or copied with its video is now named in the log.
+- **Unreadable files:** a file that couldn't be read when added to the Files panel is now named in the log, with the reason.
+- **Embeds:** a backup left for recovery, and a post-write check that couldn't read the file back, now leave a debug line.
+- The remaining empty error handlers clean up temp files or are optional checks. They're left as they were.
+
+**Network shares**
+- For a file on `\\server\share`, the free-space check used to throw (it only understood drive letters), so every embed there skipped the safe temp-copy write and wrote in place.
+- Free space is now read for shares too, so they get the temp-copy write like local drives. Note: this copies the file over the network, so it's slower than the old in-place write.
+- If free space can't be read at all, the copy goes ahead. A full share still falls back to the in-place write.
+
 ## v1.4.0 Build 186 — Movie searches that find nothing on TMDB try again
 
 **"The 'Burbs (1989)" found the wrong film**

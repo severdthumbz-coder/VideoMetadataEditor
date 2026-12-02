@@ -623,7 +623,12 @@ public class FileCopyService
                 else
                     File.Copy(subPath, subDest, overwrite: true);
             }
-            catch { /* skip this subtitle, keep going */ }
+            catch (Exception ex)
+            {
+                // Build 187: skipped as before, but now the log says so.
+                LogService.Warn("Files", $"Subtitle {Path.GetFileName(subPath)} wasn't {(mode == CopyMode.Move ? "moved" : "copied")} with its video: {ex.Message}",
+                    null, subPath);
+            }
 
             await Task.Yield();
         }
@@ -725,7 +730,12 @@ public class FileCopyService
                         await TransferSidecarSubtitlesAsync(
                             sourcePath, result.DestPath, mode, conflictMode, ct);
                     }
-                    catch { /* never let a subtitle issue break the video transfer */ }
+                    catch (Exception ex)
+                    {
+                        // Never let a subtitle issue break the video transfer — but log it (build 187).
+                        LogService.Warn("Files", $"Subtitles next to {Path.GetFileName(sourcePath)} weren't transferred: {ex.Message}",
+                            null, sourcePath);
+                    }
                 }
 
                 results.Add(result);
@@ -872,7 +882,7 @@ public class FileCopyService
                 if (destSize != fileSize)
                 {
                     lastError = $"Size mismatch (src={fileSize}, dst={destSize})";
-                    try { File.Delete(destPath); } catch { }
+                    RemoveIncompleteCopy(destPath);
                     byteProgress?.Invoke(-written);
                     if (attempt < maxRetries) { await Task.Delay(retryDelayMs * attempt, ct); continue; }
                     return new FileCopyResult(sourcePath, destPath, false, lastError, written, false);
@@ -887,13 +897,13 @@ public class FileCopyService
             }
             catch (OperationCanceledException)
             {
-                try { if (File.Exists(destPath)) File.Delete(destPath); } catch { }
+                RemoveIncompleteCopy(destPath);
                 return new FileCopyResult(sourcePath, destPath, false, "Cancelled", 0, false);
             }
             catch (Exception ex)
             {
                 lastError = $"Attempt {attempt}: {ex.Message}";
-                try { if (File.Exists(destPath)) File.Delete(destPath); } catch { }
+                RemoveIncompleteCopy(destPath);
                 if (attempt < maxRetries) await Task.Delay(retryDelayMs * attempt, ct);
             }
         }
@@ -1015,7 +1025,7 @@ public class FileCopyService
 
                 if (!verified)
                 {
-                    try { File.Delete(destPath); } catch { }
+                    RemoveIncompleteCopy(destPath);
                     lastError = $"Size mismatch (src={srcSize}, dst={destSize})";
                     if (attempt < maxRetries)
                     {
@@ -1034,13 +1044,13 @@ public class FileCopyService
             }
             catch (OperationCanceledException)
             {
-                try { if (File.Exists(destPath)) File.Delete(destPath); } catch { }
+                RemoveIncompleteCopy(destPath);
                 return new FileCopyResult(sourcePath, destPath, false, "Cancelled", 0, false);
             }
             catch (Exception ex)
             {
                 lastError = $"Attempt {attempt}: {ex.Message}";
-                try { if (File.Exists(destPath)) File.Delete(destPath); } catch { }
+                RemoveIncompleteCopy(destPath);
                 if (attempt < maxRetries)
                     await Task.Delay(retryDelayMs * attempt, ct);
             }
@@ -1097,5 +1107,19 @@ public class FileCopyService
         if (bytes < 1024 * 1024)     return $"{bytes / 1024.0:F1} KB";
         if (bytes < 1024L * 1024 * 1024) return $"{bytes / (1024.0 * 1024):F2} MB";
         return $"{bytes / (1024.0 * 1024 * 1024):F2} GB";
+    }
+
+    /// <summary>
+    /// Removes a copy that failed its size check, was cancelled or broke part-way. Build 187:
+    /// if it can't be removed, the log says where it was left, instead of saying nothing.
+    /// </summary>
+    private static void RemoveIncompleteCopy(string destPath)
+    {
+        try { if (File.Exists(destPath)) File.Delete(destPath); }
+        catch (Exception ex)
+        {
+            LogService.Warn("Files", $"An incomplete copy couldn't be removed — delete {Path.GetFileName(destPath)} yourself: {ex.Message}",
+                null, destPath);
+        }
     }
 }

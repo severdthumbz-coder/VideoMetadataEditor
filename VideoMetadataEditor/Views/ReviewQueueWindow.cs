@@ -117,7 +117,7 @@ public sealed class ReviewQueueWindow : Window
             if (_items.SelectedItem is ReviewItem item && _candidates.SelectedItem is SearchResult c) item.Selected = c;
             UpdateButtons();
         };
-        _candidates.MouseDoubleClick += async (_, _) => await EmbedSelectedAsync();
+        _candidates.MouseDoubleClick += async (_, _) => { if (_embedCts == null) await EmbedSelectedAsync(); };
         right.Children.Add(_candidates);
         body.Children.Add(right);
 
@@ -198,24 +198,37 @@ public sealed class ReviewQueueWindow : Window
     private void UpdateButtons()
     {
         var item = _items.SelectedItem as ReviewItem;
-        _embed.IsEnabled  = item is { IsBusy: false } && _candidates.SelectedItem is SearchResult;
+        // Build 187: while an embed runs, this button cancels it.
+        _embed.IsEnabled  = _embedCts != null || (item is { IsBusy: false } && _candidates.SelectedItem is SearchResult);
         _skip.IsEnabled   = item is { IsBusy: false };
         _search.IsEnabled = item is { IsBusy: false };
     }
 
+    private CancellationTokenSource? _embedCts;
+
     private async Task EmbedSelectedAsync()
     {
+        // Build 187: a second click while embedding cancels it.
+        if (_embedCts != null) { _embedCts.Cancel(); _embed.Content = "Cancelling…"; _embed.IsEnabled = false; return; }
         if (_items.SelectedItem is not ReviewItem item || _candidates.SelectedItem is not SearchResult choice || item.IsBusy) return;
-        _embed.IsEnabled = false;
-        _embed.Content = "Embedding…";
+
+        using var cts = new CancellationTokenSource();
+        _embedCts = cts;
+        _embed.Content = "✕ Cancel embed";
+        _embed.ToolTip = "Stop this embed — the file is left unchanged and stays in the queue";
+        UpdateButtons();
+        bool done = false;
         try
         {
-            await _vm.ApproveReviewAsync(item, choice);
+            done = await _vm.ApproveReviewAsync(item, choice, cts.Token);
         }
         finally
         {
+            _embedCts = null;
             _embed.Content = "✓ Embed this match";
-            SelectNext();
+            _embed.ToolTip = "Fetch the full details for the selected match, embed them and rename the file";
+            if (done) SelectNext();
+            UpdateButtons();
         }
     }
 
